@@ -106,9 +106,8 @@ Results may vary across computing environments. Reproduction in a fresh environm
 
 ## AI Assistance
 
-Claude assisted with identifying and correcting source data issues, developing the original analysis code, and generating the interactive application.
+Claude assisted with identifying and correcting the source data issues and debugging some initial errors on code. Claude was also used to assist with reorganizing and simplifying the notebook.
 
-ChatGPT assisted with reorganizing and simplifying the notebook, visualizations, written report, and project documentation.
 
 ## References
 
