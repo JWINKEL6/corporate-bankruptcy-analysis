@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bankruptcy Risk Screener</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Spectral:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a credit analyst's screening sheet, calm and exact
+   IDEA a journal-style risk worksheet: inputs on the left, the model's verdict and its reasons on the right
+   PICTURE the live score meter plus a diverging bar chart of what pushed the score up or down
+   COLOUR white ground, ink, ultramarine for "lowers risk", coral for "raises risk"
+   TYPE Spectral 500 titles + Inter text
+   LAYOUT laptop: controls left, sticky result right; phone: title, result, controls, with a slim sticky score bar */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf3);--mut:light-dark(#5d6170,#a3a7b8);--line:light-dark(#e3e4ea,#262a3d);--panel:light-dark(#f6f7fb,#141729);--acc:light-dark(#1d2bd8,#8f99ff);--up:light-dark(#c8371f,#ff7a63);--ok:light-dark(#1d2bd8,#8f99ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2{font-family:Spectral,Georgia,serif;font-weight:500;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:26px}
+.band{padding:clamp(24px,3.5vw,52px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.mut{color:var(--mut)}.small{font-size:14px}
+select,input[type=number],button{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid color-mix(in srgb,var(--ink) 28%,transparent);border-radius:8px;min-height:44px;padding:8px 12px}
+button{cursor:pointer;font-weight:600}button:hover{border-color:var(--acc)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hd{border-bottom:1px solid var(--line)}
+.hd .wrap{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px 40px;align-items:end}
+.hd p{margin:12px 0 0;max-width:62ch}
+.pick{display:grid;gap:8px}.pick label{font-weight:600;font-size:14px}
+.pick .row{display:flex;gap:8px;flex-wrap:wrap}.pick select{flex:1 1 240px}
+#exDesc{font-size:14px;min-height:1.5em}
+@media(max-width:760px){.hd .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band hd"><div class="wrap">
+  <div>
+    <h1>Bankruptcy risk screener</h1>
+    <p class="mut">Set a company's financial ratios and industry. The logistic regression from my DATA-500 project scores it instantly and shows which ratios drove the score. Trained on US public companies, 1999 to 2018.</p>
+  </div>
+  <div class="pick">
+    <label for="ex">Load a real company from the test set</label>
+    <div class="row"><select id="ex"></select><button id="reset" type="button">Reset</button></div>
+    <div id="exDesc" class="mut"></div>
+  </div>
+</div></header>
+
+<style>
+.mini{display:none}
+@media(max-width:899px){.mini{display:flex;position:sticky;top:0;z-index:5;gap:12px;align-items:center;justify-content:space-between;padding:10px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line);font-weight:600}}
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"ctl res";gap:40px;align-items:start}
+.res{grid-area:res;position:sticky;top:16px}.ctl{grid-area:ctl}
+@media(max-width:899px){.main{grid-template-columns:minmax(0,1fr);grid-template-areas:"res" "ctl";gap:28px}.res{position:static}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,2.4vw,28px)}
+.big{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+#score{font-family:Spectral,Georgia,serif;font-size:clamp(56px,8vw,84px);line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:600;font-size:15px;white-space:nowrap}
+.chip.hi{background:color-mix(in srgb,var(--up) 16%,transparent);color:var(--up)}
+.chip.lo{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.meter{position:relative;height:16px;border-radius:8px;background:linear-gradient(90deg,color-mix(in srgb,var(--ok) 35%,var(--bg)),color-mix(in srgb,var(--up) 45%,var(--bg)));margin:22px 0 6px}
+.meter i{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--ink)}
+.meter b{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--ink);border:3px solid var(--bg);transition:left .25s ease}
+.scale{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+.facts{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:15px}
+.why{margin-top:24px}
+.why h2{font-size:22px;margin-bottom:4px}
+.bars{display:grid;gap:7px;margin:14px 0}
+.br{display:grid;grid-template-columns:minmax(0,15.5em) minmax(0,1fr) 4.2em;gap:10px;align-items:center;font-size:14px}
+.br .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.br .tr{position:relative;height:14px}
+.br .tr::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:color-mix(in srgb,var(--ink) 40%,transparent)}
+.br .tr span{position:absolute;top:0;bottom:0;border-radius:3px;transition:all .25s ease}
+.br .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mut)}
+.key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+#summary{margin:14px 0 0;font-size:15px}
+@media(max-width:520px){.br{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 3.8em;font-size:13px}}
+</style>
+<div class="mini" aria-hidden="true"><span>Risk score <span id="miniScore"></span></span><span id="miniChip" class="chip"></span></div>
+<main class="band"><div class="wrap main">
+  <section class="res" aria-live="polite">
+    <div class="card">
+      <div class="mut small">Model risk score</div>
+      <div class="big"><span id="score">0%</span><span id="chip" class="chip"></span></div>
+      <div class="meter" id="meter"><i id="thMark"></i><b id="dot"></b></div>
+      <div class="scale"><span>0%</span><span id="thLabel"></span><span>100%</span></div>
+      <ul class="facts">
+        <li id="pctl"></li>
+        <li id="altman"></li>
+      </ul>
+      <div class="why">
+        <h2>Why the model gave this score</h2>
+        <div class="key"><span style="--c:var(--up)">Raises risk</span><span style="--c:var(--ok)">Lowers risk</span></div><div class="mut small" style="margin-top:4px">Each value is how much that input multiplies the odds of failure compared with an average company.</div>
+        <div class="bars" id="bars"></div>
+        <p id="summary"></p>
+      </div>
+    </div>
+  </section>
+
+  <style>
+  .ctl h2{margin-bottom:6px}
+  .sl{padding:16px 0;border-bottom:1px solid var(--line)}
+  .sl .top{display:flex;justify-content:space-between;gap:12px;align-items:center}
+  .sl label{font-weight:600;font-size:15px}
+  .sl input[type=number]{width:8.5em;text-align:right;font-variant-numeric:tabular-nums;padding:6px 10px;min-height:40px}
+  .sl .hp{font-size:13px;color:var(--mut);margin:2px 0 6px}
+  .rg{position:relative;padding-bottom:14px}
+  .rg input{width:100%;margin:0;height:32px;background:transparent;-webkit-appearance:none;appearance:none}
+  .rg input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+  .rg input::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+  .rg input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--acc);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--acc)}
+  .rg input::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--acc);border:3px solid var(--bg)}
+  .tk{position:absolute;bottom:0;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid var(--c);transform:translateX(-5px)}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin:4px 0 4px}
+  .legend span::before{content:"";display:inline-block;margin-right:6px;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid var(--c)}
+  .dv{display:grid;gap:6px;padding:12px 0 16px;border-bottom:1px solid var(--line)}
+  .dv label{font-weight:600;font-size:15px}
+  </style>
+  <section class="ctl">
+    <h2>Company profile</h2>
+    <p class="mut small" style="margin:0">Drag a slider or type an exact value. Slider positions follow the spread of real companies, so the middle is a typical value.</p>
+    <div class="legend"><span style="--c:var(--ok)">Median of survivors</span><span style="--c:var(--up)">Median of companies that later failed</span></div>
+    <div class="dv"><label for="div">Industry division</label><select id="div"></select><div class="mut small" id="divNote"></div></div>
+    <div id="sliders"></div>
+  </section>
+</div></main>
+
+<style>
+.th{background:var(--panel);border-block:1px solid var(--line)}
+.th .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:32px;align-items:center}
+.th p{margin:8px 0 0}
+.thc input{width:100%}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin-top:14px}
+.nums div{border-top:2px solid var(--ink);padding-top:6px}
+.nums strong{display:block;font-family:Spectral,Georgia,serif;font-size:34px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.nums span{font-size:14px;color:var(--mut)}
+.rg2{display:flex;gap:12px;align-items:center}
+.rg2 label{font-weight:600;white-space:nowrap}
+.rg2 output{font-variant-numeric:tabular-nums;font-weight:600;width:3.5em;text-align:right}
+@media(max-width:760px){.th .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band th"><div class="wrap">
+  <div>
+    <h2>How strict should the screen be?</h2>
+    <p class="mut">The flag line decides which scores count as "flag for review". Lower it to catch more failures at the cost of more false alarms. Figures are from held-out companies the model never saw.</p>
+  </div>
+  <div class="thc">
+    <div class="rg2"><label for="th">Flag line</label><input id="th" type="range" min="0.2" max="0.8" step="0.01" value="0.5"><output id="thOut">0.50</output></div>
+    <div class="nums">
+      <div><strong id="mRecall"></strong><span>of failing company-years caught</span></div>
+      <div><strong id="mPrec"></strong><span>of flags are real failures</span></div>
+      <div><strong id="mFlag"></strong><span>of all company-years flagged</span></div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.ab .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px}
+.ab h2{margin-bottom:10px}
+.ab p,.ab li{font-size:15px}
+.ab ul{padding-left:20px;margin:0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{font-weight:600;font-size:14px;color:var(--mut)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.me td{font-weight:600}
+.cite{grid-column:1/-1;border-top:1px solid var(--line);padding-top:18px;font-size:14px;color:var(--mut)}
+@media(max-width:760px){.ab .wrap{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+<section class="band ab"><div class="wrap">
+  <div>
+    <h2>How good is the model?</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Model</th><th class="n">ROC-AUC</th><th class="n">PR-AUC</th><th class="n">Recall</th></tr></thead>
+      <tbody id="mt"></tbody>
+    </table></div>
+    <p class="mut" id="mtNote"></p>
+  </div>
+  <div>
+    <h2>Reading the score responsibly</h2>
+    <ul>
+      <li>The score ranks risk; it is not a calibrated probability. Class weighting pushes all scores upward, so 60% does not mean a 60% chance of failure.</li>
+      <li>Use it as a screening tool to prioritise reviews, not as a verdict. At the default line it catches about half of failing company-years and most flags are false alarms.</li>
+      <li>Bars show this model's arithmetic, not cause and effect. Ratios overlap, so a single effect can look backwards (a higher debt ratio slightly lowers the score once long-term debt and market value are accounted for).</li>
+      <li>Inputs outside the 1st to 99th percentile of training data are capped, exactly as in training.</li>
+    </ul>
+  </div>
+  <p class="cite">Data: Lombardo et al. (2022), American bankruptcy dataset, cleaned in my DATA-500 project notebook; amounts in USD millions. Model: class-weighted logistic regression on 11 ratios plus industry division, trained on <span id="nTr"></span> company-years with whole companies held out for testing. AI use: Claude (Anthropic) generated the code for this application (the model export script and this HTML/JavaScript interface). The model, features and analysis come from my own project notebook. Individual project.</p>
+</div></section>
+
+<script>
+{
+const D = {"features":[{"key":"wc_to_assets","label":"Working capital / total assets","help":"Short-term cushion: current assets minus current liabilities, per dollar of assets.","q":[-8.62438,-8.61782,-2.75029,-1.31484,-0.78765,-0.50072,-0.34426,-0.23738,-0.17223,-0.13276,-0.10324,-0.08213,-0.06431,-0.05144,-0.04054,-0.03148,-0.02316,-0.01532,-0.00845,-0.00106,0.00541,0.0118,0.01851,0.02511,0.03169,0.03797,0.04466,0.05107,0.05826,0.06499,0.07241,0.07906,0.0861,0.09294,0.09949,0.10633,0.11353,0.12067,0.12795,0.13502,0.14218,0.14891,0.15639,0.16342,0.17075,0.17784,0.18489,0.19183,0.19933,0.20639,0.21351,0.22063,0.22788,0.23509,0.24259,0.24992,0.25731,0.2649,0.27296,0.28012,0.28797,0.29592,0.30429,0.31283,0.32063,0.32881,0.33812,0.34747,0.35651,0.36559,0.37549,0.38515,0.39485,0.40497,0.41511,0.42539,0.43605,0.44701,0.45791,0.47002,0.48209,0.49427,0.50718,0.5188,0.53179,0.54633,0.56137,0.57648,0.5922,0.60817,0.62546,0.64268,0.66178,0.68277,0.70602,0.73208,0.76123,0.79395,0.83142,0.87574,0.87574],"mean":0.07721057848076349,"scale":1.084467952959035,"coef":-0.1698977920728107,"aliveMed":0.22142031825413333,"failedMed":0.1096414262137956},{"key":"re_to_assets","label":"Retained earnings / total assets","help":"Profits kept over the company's life. Negative means accumulated losses.","q":[-90.11385,-90.11354,-39.46699,-23.79039,-16.83724,-12.72893,-10.02269,-8.18782,-6.82393,-5.77644,-4.97597,-4.34907,-3.87383,-3.43324,-3.04055,-2.72233,-2.43447,-2.20354,-2.00366,-1.822,-1.64901,-1.50443,-1.37505,-1.24404,-1.12712,-1.02587,-0.93549,-0.84675,-0.76771,-0.69847,-0.63239,-0.57412,-0.51646,-0.46522,-0.41312,-0.37215,-0.32909,-0.29563,-0.26283,-0.23374,-0.20268,-0.17704,-0.15141,-0.12978,-0.10943,-0.09023,-0.0722,-0.05557,-0.03853,-0.02325,-0.00894,0.00014,0.00826,0.0196,0.03175,0.04272,0.05422,0.06564,0.07641,0.08771,0.09804,0.10812,0.11864,0.12934,0.14031,0.15145,0.16297,0.1741,0.18536,0.1973,0.20934,0.22127,0.23325,0.24557,0.25826,0.27004,0.28313,0.29601,0.3089,0.32179,0.33597,0.34973,0.36469,0.37982,0.39472,0.41086,0.4279,0.44471,0.4637,0.48273,0.50403,0.52795,0.55433,0.58377,0.61597,0.64973,0.69057,0.73765,0.81555,0.94243,0.94249],"mean":-2.8354818873157965,"scale":11.451369450929787,"coef":0.009006671605087911,"aliveMed":8.541819491663896e-05,"failedMed":-0.20382932339018214},{"key":"ebit_to_assets","label":"EBIT / total assets","help":"Operating profit earned on the asset base.","q":[-5.88941,-5.88911,-2.79396,-1.83555,-1.33349,-1.03245,-0.85466,-0.72556,-0.63304,-0.55555,-0.49258,-0.43803,-0.39296,-0.35065,-0.31384,-0.27919,-0.25169,-0.22659,-0.20359,-0.18092,-0.16178,-0.14393,-0.1281,-0.11306,-0.09926,-0.08663,-0.07515,-0.06415,-0.05508,-0.04708,-0.03909,-0.0313,-0.02419,-0.01768,-0.01156,-0.00601,-0.00063,0.00407,0.00868,0.0132,0.01724,0.02098,0.02454,0.0278,0.03079,0.03379,0.03662,0.03963,0.04239,0.04491,0.04718,0.04949,0.05178,0.05397,0.05614,0.05825,0.06038,0.06249,0.06464,0.06683,0.06894,0.0711,0.07332,0.07538,0.07751,0.07963,0.08171,0.08399,0.08642,0.08879,0.09124,0.0937,0.09637,0.09908,0.10177,0.10439,0.1071,0.11002,0.11311,0.11657,0.11967,0.12333,0.12727,0.13119,0.13523,0.13982,0.14452,0.14931,0.15499,0.16125,0.16804,0.17573,0.18407,0.19447,0.2056,0.21966,0.23772,0.26353,0.3019,0.38131,0.38132],"mean":-0.15725300744105572,"scale":0.7905115447592712,"coef":0.01925457926471546,"aliveMed":0.04958721949840619,"failedMed":0.010904687220586991},{"key":"mv_to_liabilities","label":"Market value / total liabilities","help":"How much the market values the company relative to what it owes.","q":[0.02532,0.02532,0.06295,0.10111,0.1388,0.18005,0.21747,0.25678,0.29566,0.3325,0.37015,0.40855,0.44939,0.4883,0.52519,0.5641,0.60112,0.63841,0.6751,0.712,0.75173,0.79437,0.83469,0.87763,0.92242,0.96662,1.01193,1.05806,1.10406,1.15282,1.20357,1.2564,1.30732,1.36466,1.42075,1.48363,1.54185,1.60199,1.66615,1.73179,1.79524,1.86855,1.94951,2.02363,2.095,2.17851,2.25783,2.33401,2.42258,2.51739,2.61162,2.71145,2.8258,2.9289,3.03504,3.16439,3.29048,3.43278,3.57531,3.728,3.89072,4.0526,4.23911,4.4302,4.62015,4.82965,5.06058,5.28785,5.54281,5.82733,6.11862,6.42925,6.76451,7.12622,7.54224,8.0023,8.44099,8.98433,9.54537,10.17129,10.85308,11.6496,12.54222,13.61464,14.80658,16.24602,17.93184,19.93989,22.52332,26.11626,30.52101,36.76616,46.26789,65.96142,120.09353,343.68786,688.04378,1130.70659,1814.80764,2981.86918,2982.53834],"mean":89.87851860062995,"scale":410.6467179582775,"coef":-0.4260456591657234,"aliveMed":2.7361684278408056,"failedMed":1.1897034555094539},{"key":"sales_to_assets","label":"Revenue / total assets","help":"Asset turnover: sales generated per dollar of assets.","q":[0.00751,0.00751,0.02032,0.03887,0.06236,0.08696,0.11177,0.13673,0.16242,0.18828,0.21011,0.23133,0.25083,0.26917,0.28795,0.30547,0.32254,0.33934,0.35766,0.37461,0.3916,0.40804,0.42481,0.4414,0.45797,0.47302,0.48927,0.50527,0.52127,0.53674,0.55341,0.57008,0.58534,0.60108,0.61734,0.63206,0.64823,0.66435,0.67953,0.69558,0.71201,0.72815,0.74404,0.76027,0.7757,0.79233,0.80879,0.82579,0.84241,0.86006,0.8775,0.89506,0.91368,0.93203,0.95166,0.97011,0.98806,1.00747,1.02712,1.04658,1.06775,1.08905,1.11164,1.13117,1.15267,1.1761,1.19897,1.22288,1.24677,1.27298,1.29866,1.32624,1.35604,1.38353,1.41372,1.44561,1.47531,1.50951,1.545,1.58112,1.61893,1.65833,1.7026,1.75013,1.7975,1.84979,1.90668,1.97496,2.04297,2.12278,2.2079,2.30776,2.41574,2.54643,2.70262,2.87841,3.11213,3.40366,3.87955,4.92311,4.92327],"mean":1.0927997805147205,"scale":0.9016425376590732,"coef":0.031707794554050484,"aliveMed":0.8823996306271791,"failedMed":0.772382941791242},{"key":"roa","label":"Return on assets (net income / assets)","help":"Bottom-line profit per dollar of assets.","q":[-8.22267,-8.22176,-3.76099,-2.38665,-1.69366,-1.311,-1.07728,-0.90523,-0.78136,-0.68852,-0.61165,-0.54778,-0.49501,-0.44457,-0.40178,-0.36402,-0.3303,-0.30054,-0.27292,-0.24717,-0.22447,-0.20514,-0.18629,-0.16863,-0.15385,-0.13769,-0.12375,-0.11141,-0.09925,-0.08837,-0.07848,-0.06924,-0.06045,-0.0523,-0.04519,-0.0386,-0.03245,-0.027,-0.0219,-0.01705,-0.01267,-0.00847,-0.00447,-0.00063,0.00072,0.0037,0.00654,0.00896,0.01154,0.01394,0.01615,0.01839,0.02047,0.02246,0.02433,0.02616,0.02788,0.0296,0.03138,0.03314,0.03498,0.0368,0.03875,0.04061,0.04265,0.04456,0.04667,0.04851,0.05051,0.05261,0.0546,0.05662,0.0587,0.06091,0.06318,0.06551,0.0682,0.07084,0.07345,0.07625,0.07925,0.08218,0.08538,0.08879,0.09236,0.0961,0.0999,0.10417,0.10949,0.11521,0.12088,0.12773,0.13544,0.14416,0.15571,0.17044,0.18813,0.21327,0.26331,0.37255,0.37257],"mean":-0.25771796278105336,"scale":1.066874856094363,"coef":-0.06805835176520468,"aliveMed":0.019039423706026053,"failedMed":-0.03437557585087006},{"key":"debt_ratio","label":"Total liabilities / total assets","help":"Share of assets financed by liabilities.","q":[0.04802,0.04805,0.07083,0.08571,0.0998,0.11194,0.1225,0.133,0.14301,0.15426,0.16376,0.1737,0.18317,0.19307,0.20183,0.21185,0.22056,0.22993,0.23892,0.24819,0.25689,0.26579,0.27465,0.28334,0.29188,0.30093,0.30975,0.31793,0.32643,0.33497,0.34354,0.35208,0.36048,0.36909,0.37661,0.38521,0.39365,0.40215,0.41041,0.41771,0.42582,0.43337,0.44111,0.44876,0.45628,0.46427,0.47247,0.48066,0.48803,0.49589,0.50355,0.51082,0.51837,0.5256,0.53324,0.54053,0.54835,0.5558,0.56349,0.57106,0.57876,0.58667,0.59492,0.60297,0.61111,0.61932,0.62757,0.63589,0.64465,0.65269,0.66159,0.67093,0.67975,0.68856,0.6975,0.70621,0.71656,0.7269,0.73789,0.74954,0.76254,0.77623,0.79093,0.806,0.82292,0.84143,0.86306,0.8884,0.91799,0.95291,0.98892,1.04268,1.11821,1.21808,1.3584,1.57164,1.92541,2.61785,4.40367,11.40058,11.40096],"mean":0.7356060711567214,"scale":1.3355492514598895,"coef":-0.2756583789990231,"aliveMed":0.4962539669362981,"failedMed":0.619324947971388},{"key":"ltd_to_assets","label":"Long-term debt / total assets","help":"Share of assets financed by long-term borrowing.","q":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,4e-05,0.00011,0.00018,0.00026,0.00039,0.00061,0.00113,0.00189,0.00286,0.00425,0.00591,0.00803,0.01053,0.01374,0.01742,0.02195,0.02718,0.03351,0.03986,0.04664,0.05422,0.06127,0.06863,0.07669,0.08504,0.09314,0.10118,0.1092,0.1173,0.12547,0.13312,0.14085,0.14901,0.15723,0.16545,0.17363,0.18182,0.1896,0.19759,0.20532,0.21338,0.22133,0.22959,0.23756,0.24533,0.25319,0.26133,0.2697,0.27783,0.28596,0.29475,0.3036,0.31272,0.3222,0.33287,0.34371,0.35591,0.36753,0.38005,0.39458,0.40902,0.42518,0.4442,0.46543,0.48916,0.51566,0.54371,0.58039,0.6207,0.67576,0.76165,0.92177,1.36741,1.36798],"mean":0.1756675641130676,"scale":0.2430403946160601,"coef":0.31703848936519685,"aliveMed":0.07204188474927534,"failedMed":0.16598694911101325},{"key":"current_ratio","label":"Current ratio","help":"Current assets divided by current liabilities.","q":[0.03305,0.03306,0.09395,0.17466,0.26001,0.33913,0.41069,0.48163,0.54252,0.5971,0.65171,0.69865,0.73942,0.78373,0.82258,0.85929,0.89427,0.9299,0.96206,0.99525,1.02373,1.05205,1.07892,1.10823,1.13752,1.16804,1.19771,1.22562,1.25224,1.28171,1.30994,1.33617,1.36384,1.39292,1.42095,1.44821,1.47834,1.50682,1.5339,1.56528,1.59621,1.62585,1.65685,1.6896,1.7245,1.75559,1.78814,1.81986,1.85309,1.88786,1.92228,1.95733,1.99356,2.03086,2.06927,2.10871,2.14865,2.19,2.23487,2.27883,2.32728,2.37257,2.41895,2.47012,2.52289,2.57629,2.63282,2.69012,2.74864,2.81102,2.87254,2.93824,3.01237,3.08429,3.16534,3.24848,3.33774,3.43258,3.54243,3.65213,3.76825,3.8985,4.03386,4.19948,4.36678,4.56792,4.78111,5.01637,5.27989,5.57438,5.90536,6.31543,6.79001,7.39132,8.04596,8.92279,10.1619,12.17531,16.01742,30.87591,30.88807],"mean":3.0455408447279293,"scale":4.112114137028939,"coef":-0.07287437938724234,"aliveMed":1.9537177408584125,"failedMed":1.5035024947520799},{"key":"gross_margin","label":"Gross margin","help":"Gross profit as a share of revenue.","q":[-51.21086,-51.20185,-13.14812,-5.39621,-2.73999,-1.34478,-0.63189,-0.2375,-0.03835,0.0321,0.05859,0.07802,0.09305,0.10669,0.11825,0.12887,0.13781,0.14611,0.15405,0.16221,0.16947,0.17639,0.18373,0.19094,0.1979,0.20473,0.21149,0.21812,0.22456,0.23101,0.23721,0.24308,0.2492,0.25533,0.26097,0.26678,0.27258,0.27828,0.28402,0.28974,0.29562,0.3015,0.30672,0.31213,0.31789,0.32337,0.32927,0.33503,0.34013,0.34577,0.35155,0.3572,0.363,0.36938,0.37539,0.38102,0.3869,0.39315,0.39934,0.406,0.41265,0.41978,0.42641,0.43342,0.44105,0.44862,0.4565,0.46502,0.47318,0.48171,0.49053,0.49984,0.50932,0.51896,0.52869,0.53877,0.54927,0.55992,0.56972,0.58043,0.59078,0.60285,0.61437,0.6265,0.63924,0.65132,0.66489,0.67882,0.69328,0.70874,0.72594,0.74321,0.76142,0.78075,0.79906,0.81982,0.84355,0.8684,0.9,0.94821,0.94821],"mean":-0.5556007345162108,"scale":5.922204109081857,"coef":-0.04668374598100805,"aliveMed":0.35458037748891613,"failedMed":0.3041644503624297},{"key":"log_assets","label":"Company size (total assets)","help":"Total assets in USD millions; the model uses the log.","q":[0.001,0.19857,0.45573,0.75799,1.01752,1.25879,1.47109,1.65178,1.81385,1.95529,2.09379,2.2084,2.30877,2.40923,2.50724,2.60338,2.69565,2.782,2.86477,2.94384,3.01955,3.10077,3.17748,3.24904,3.31825,3.39028,3.465,3.53041,3.59198,3.65817,3.72991,3.79702,3.86779,3.93376,3.99834,4.06311,4.13438,4.20466,4.27233,4.3394,4.41247,4.47616,4.53644,4.60076,4.66603,4.72937,4.79682,4.8593,4.9194,4.98442,5.04765,5.11097,5.17127,5.23618,5.30585,5.36795,5.43351,5.49822,5.5664,5.63075,5.6909,5.749,5.81041,5.86687,5.93152,5.99481,6.05863,6.12101,6.18294,6.25334,6.32312,6.39648,6.46735,6.53729,6.60068,6.66708,6.73541,6.80641,6.88294,6.96226,7.03954,7.11774,7.20309,7.28351,7.36463,7.44611,7.52405,7.60834,7.69637,7.79085,7.89984,8.00426,8.11943,8.23669,8.36619,8.509,8.68843,8.90462,9.18199,9.59063,11.62706],"mean":5.010190710980185,"scale":2.206849738297275,"coef":-0.1971353977422919,"aliveMed":5.038042913866308,"failedMed":5.1570227836255}],"divisions":[{"code":"A","name":"Agriculture, Forestry & Fishing","eff":-0.28943810085734145,"rate":0.0425531914893617},{"code":"B","name":"Mining","eff":1.2743080832647686,"rate":0.1627450980392157},{"code":"C","name":"Construction","eff":-1.155910585916634,"rate":0.02857142857142857},{"code":"D","name":"Manufacturing","eff":-0.04241058210371962,"rate":0.06586972432300561},{"code":"E","name":"Transportation, Comms & Utilities","eff":0.40709581654473337,"rate":0.08545918367346939},{"code":"F","name":"Wholesale Trade","eff":-0.22177469102682437,"rate":0.04871060171919771},{"code":"G","name":"Retail Trade","eff":0.7047938228712797,"rate":0.11419249592169657},{"code":"H","name":"Finance, Insurance & Real Estate","eff":-0.28436797695170335,"rate":0.04861111111111111},{"code":"I","name":"Services","eff":-0.49812455149312684,"rate":0.03764172335600907},{"code":"J","name":"Public Administration","eff":1.5684020970629011,"rate":0.25}],"base":-0.18264726583656368,"examples":[{"label":"Typical survivor","vals":{"wc_to_assets":0.2762271172802253,"re_to_assets":0.14601354522899485,"ebit_to_assets":0.025154227854891707,"mv_to_liabilities":0.7883604478734605,"sales_to_assets":0.8579259706296519,"roa":0.011977804600013412,"debt_ratio":0.3900204519546705,"ltd_to_assets":0.036813518406759206,"current_ratio":1.786046511627907,"gross_margin":0.2256970904898685,"log_assets":4.790021872635671},"div":"D","desc":"C_5465, Manufacturing, fiscal 2009; eventual status: alive"},{"label":"Failed company, 5 years before its last report","vals":{"wc_to_assets":0.26027628601344277,"re_to_assets":0.11880636336001622,"ebit_to_assets":0.12042760158070727,"mv_to_liabilities":13.276567164179102,"sales_to_assets":0.8323876110379302,"roa":0.07401965751342589,"debt_ratio":0.15840848448002162,"ltd_to_assets":0.0,"current_ratio":2.7979468035464303,"gross_margin":0.8049869139158838,"log_assets":4.097904883416858},"div":"I","desc":"C_5814, Services, fiscal 2006; eventual status: failed"},{"label":"Failed company, final reported year","vals":{"wc_to_assets":-0.03652417176340449,"re_to_assets":-0.21977427396535554,"ebit_to_assets":-0.14484220820340996,"mv_to_liabilities":0.7441239864518115,"sales_to_assets":0.22247561180893444,"roa":-0.1883000809599769,"debt_ratio":0.5076390948514264,"ltd_to_assets":0.33738667607191813,"current_ratio":0.5666460602025775,"gross_margin":-0.013997730097821976,"log_assets":5.523482872333881},"div":"B","desc":"C_8946, Mining, fiscal 2013; eventual status: failed"},{"label":"False alarm: survivor the model flags","vals":{"wc_to_assets":0.06406991181433257,"re_to_assets":-0.4037996243354239,"ebit_to_assets":0.012368278628505936,"mv_to_liabilities":0.3562209435513212,"sales_to_assets":0.9743879532647798,"roa":-0.021330107287256057,"debt_ratio":0.5906290789850689,"ltd_to_assets":0.2684648689949381,"current_ratio":1.368303060804319,"gross_margin":0.3241223269566922,"log_assets":4.8413800006709105},"div":"B","desc":"C_5827, Mining, fiscal 2009; eventual status: alive"},{"label":"Missed: failed company the model passes","vals":{"wc_to_assets":-0.2887850159649758,"re_to_assets":-4.89808749465091,"ebit_to_assets":-0.17604266104875077,"mv_to_liabilities":0.34652173913043477,"sales_to_assets":1.3029724480726816,"roa":-0.2527403798676717,"debt_ratio":1.1659369959511505,"ltd_to_assets":0.00029625728299154016,"current_ratio":0.6495566030198929,"gross_margin":0.403733926180431,"log_assets":3.4461388793656242},"div":"D","desc":"C_357, Manufacturing, fiscal 2004; eventual status: failed"}],"scoreQ":[0.01953,0.04732,0.08631,0.13065,0.16851,0.18877,0.21607,0.23459,0.24622,0.25898,0.26772,0.27458,0.27995,0.28477,0.28868,0.29274,0.29656,0.30024,0.30342,0.30664,0.31026,0.31329,0.31683,0.32036,0.32375,0.32674,0.32876,0.33153,0.334,0.33585,0.33849,0.34054,0.34284,0.3449,0.34753,0.34998,0.35219,0.354,0.35619,0.35852,0.36048,0.36177,0.36376,0.36542,0.36727,0.36924,0.37107,0.37294,0.37471,0.37647,0.37784,0.37913,0.38051,0.38183,0.38321,0.3845,0.38566,0.38736,0.38848,0.38967,0.39072,0.39201,0.39345,0.39466,0.39573,0.39689,0.39808,0.39933,0.40056,0.40177,0.40291,0.40391,0.40504,0.40627,0.40733,0.40836,0.40965,0.41083,0.41208,0.41322,0.4146,0.41598,0.41712,0.41838,0.42002,0.42107,0.42247,0.42383,0.4253,0.42668,0.42795,0.42927,0.43071,0.43213,0.43341,0.4351,0.43649,0.43771,0.43903,0.44059,0.44172,0.44325,0.44446,0.44613,0.44732,0.44851,0.44992,0.45122,0.45269,0.45399,0.45568,0.45722,0.45878,0.4604,0.46189,0.46321,0.46478,0.46612,0.46784,0.46957,0.47131,0.47348,0.47521,0.47677,0.47849,0.48031,0.48182,0.48346,0.48532,0.48705,0.48854,0.49018,0.49212,0.49405,0.49629,0.49844,0.50085,0.50295,0.50513,0.50723,0.51007,0.51261,0.51453,0.51694,0.51986,0.52232,0.52554,0.52861,0.53186,0.53474,0.53721,0.54049,0.54364,0.54737,0.55081,0.5546,0.55792,0.56142,0.56498,0.56762,0.57197,0.57605,0.57962,0.58362,0.58683,0.59117,0.59554,0.59859,0.60231,0.60557,0.61018,0.61402,0.61872,0.62295,0.62735,0.63225,0.63751,0.64287,0.64941,0.6555,0.66095,0.66597,0.67195,0.6786,0.68521,0.69076,0.69777,0.70576,0.71373,0.7207,0.72884,0.73717,0.74468,0.7535,0.76479,0.77833,0.79088,0.8034,0.81582,0.83939,0.93334],"thresholds":[{"t":0.2,"recall":1.0,"precision":0.06827703587326525,"flagged":0.9732415902140673},{"t":0.21,"recall":1.0,"precision":0.06840241343126967,"flagged":0.9714576962283384},{"t":0.22,"recall":1.0,"precision":0.06860488061566795,"flagged":0.9685907237512742},{"t":0.23,"recall":0.9990412272291467,"precision":0.06870178677391706,"flagged":0.9662971457696228},{"t":0.24,"recall":0.9990412272291467,"precision":0.06896551724137931,"flagged":0.9626019367991845},{"t":0.25,"recall":0.99712368168744,"precision":0.06910758189912951,"flagged":0.9587793068297655},{"t":0.26,"recall":0.99712368168744,"precision":0.06940736785904965,"flagged":0.954638124362895},{"t":0.27,"recall":0.9942473633748802,"precision":0.06966277038828429,"flagged":0.948394495412844},{"t":0.28,"recall":0.9856184084372004,"precision":0.06968546637744034,"flagged":0.9398572884811417},{"t":0.29,"recall":0.9789069990412272,"precision":0.0700370421182604,"flagged":0.9287716615698267},{"t":0.3,"recall":0.9712368168744008,"precision":0.07049899088315123,"flagged":0.9154561671763507},{"t":0.31,"recall":0.9635666347075743,"precision":0.07109507640067912,"flagged":0.900611620795107},{"t":0.32,"recall":0.9549376797698945,"precision":0.07164952161714984,"flagged":0.8856396534148828},{"t":0.33,"recall":0.9463087248322147,"precision":0.07247228137161318,"flagged":0.8676732925586137},{"t":0.34,"recall":0.9395973154362416,"precision":0.07375075255869958,"flagged":0.8465851172273191},{"t":0.35,"recall":0.9290508149568553,"precision":0.07483781278962001,"flagged":0.8249235474006116},{"t":0.36,"recall":0.9156279961649089,"precision":0.07596849892609975,"flagged":0.8009046890927625},{"t":0.37,"recall":0.8974113135186961,"precision":0.07714497651034369,"flagged":0.7729994903160041},{"t":0.38,"recall":0.8744007670182167,"precision":0.0783101494075219,"flagged":0.7419724770642202},{"t":0.39,"recall":0.8475551294343241,"precision":0.08007971736570342,"flagged":0.7033002038735984},{"t":0.4,"recall":0.8331735378715245,"precision":0.08365421640354255,"flagged":0.6618246687054027},{"t":0.41,"recall":0.8101629913710451,"precision":0.0870326501184468,"flagged":0.6185652395514781},{"t":0.42,"recall":0.7871524448705657,"precision":0.09015043373229384,"flagged":0.5802115188583078},{"t":0.43,"recall":0.7641418983700863,"precision":0.09351167429308929,"flagged":0.5430045871559633},{"t":0.44,"recall":0.7353787152444871,"precision":0.09640522875816994,"flagged":0.5068807339449541},{"t":0.45,"recall":0.697986577181208,"precision":0.09883247352701602,"flagged":0.4692915392456677},{"t":0.46,"recall":0.663470757430489,"precision":0.10097767401138187,"flagged":0.43660805300713557},{"t":0.47,"recall":0.6078619367209971,"precision":0.10011053213327017,"flagged":0.4034785932721712},{"t":0.48,"recall":0.5819750719079578,"precision":0.10293369509920298,"flagged":0.3757008154943935},{"t":0.49,"recall":0.5445829338446788,"precision":0.10477771628850766,"flagged":0.34537461773700306},{"t":0.5,"recall":0.5167785234899329,"precision":0.10664819944598337,"flagged":0.32199286442405706},{"t":0.51,"recall":0.4822627037392138,"precision":0.10674872665534804,"flagged":0.30020387359836903},{"t":0.52,"recall":0.4534995206136146,"precision":0.10772033705306308,"flagged":0.2797528032619776},{"t":0.53,"recall":0.4247363374880153,"precision":0.10739393939393939,"flagged":0.2628058103975535},{"t":0.54,"recall":0.4074784276126558,"precision":0.11024643320363164,"flagged":0.2456039755351682},{"t":0.55,"recall":0.38734419942473636,"precision":0.11132543400385782,"flagged":0.23120540265035677},{"t":0.56,"recall":0.36720997123681687,"precision":0.11254775198354393,"flagged":0.21680682976554536},{"t":0.57,"recall":0.34132310642377756,"precision":0.11223203026481715,"flagged":0.20208970438328236},{"t":0.58,"recall":0.32502396931927136,"precision":0.11391129032258064,"flagged":0.18960244648318042},{"t":0.59,"recall":0.31064237775647174,"precision":0.11696750902527075,"flagged":0.17647808358817532},{"t":0.6,"recall":0.286673058485139,"precision":0.1166601638704643,"flagged":0.16329001019367992},{"t":0.61,"recall":0.2665388302972196,"precision":0.11794654221467968,"flagged":0.15016564729867482},{"t":0.62,"recall":0.24352828379674019,"precision":0.11651376146788991,"flagged":0.1388888888888889},{"t":0.63,"recall":0.22627037392138064,"precision":0.11788211788211789,"flagged":0.12754841997961264},{"t":0.64,"recall":0.21476510067114093,"precision":0.12114656571119524,"flagged":0.11780071355759429},{"t":0.65,"recall":0.20613614573346117,"precision":0.12536443148688048,"flagged":0.10926350662589195},{"t":0.66,"recall":0.1984659635666347,"precision":0.13043478260869565,"flagged":0.1011085626911315},{"t":0.67,"recall":0.18983700862895495,"precision":0.1376912378303199,"flagged":0.09161569826707441},{"t":0.68,"recall":0.17737296260786195,"precision":0.1404707668944571,"flagged":0.08390672782874618},{"t":0.69,"recall":0.16778523489932887,"precision":0.14743049705139005,"flagged":0.0756243628950051},{"t":0.7,"recall":0.16203259827420902,"precision":0.15691736304549675,"flagged":0.06861620795107033},{"t":0.71,"recall":0.15244487056567593,"precision":0.16358024691358025,"flagged":0.06192660550458716},{"t":0.72,"recall":0.1332694151486098,"precision":0.15977011494252874,"flagged":0.05542813455657492},{"t":0.73,"recall":0.11792905081495686,"precision":0.15870967741935485,"flagged":0.0493756371049949},{"t":0.74,"recall":0.10354745925215723,"precision":0.1588235294117647,"flagged":0.04332313965341488},{"t":0.75,"recall":0.09012464046021093,"precision":0.16123499142367068,"flagged":0.03714322120285423},{"t":0.76,"recall":0.07670182166826463,"precision":0.16,"flagged":0.031855249745158},{"t":0.77,"recall":0.06423777564717162,"precision":0.1558139534883721,"flagged":0.02739551478083588},{"t":0.78,"recall":0.05656759348034516,"precision":0.15404699738903394,"flagged":0.02440112130479103},{"t":0.79,"recall":0.04985618408437201,"precision":0.16300940438871472,"flagged":0.020323649337410807},{"t":0.8,"recall":0.04314477468839885,"precision":0.17647058823529413,"flagged":0.01624617737003058},{"t":0.81,"recall":0.03355704697986577,"precision":0.18134715025906736,"flagged":0.012296126401630988}],"metrics":[{"model":"Baseline (always alive)","auc":0.5,"pr":0.0664500509683996,"recall":0.0},{"model":"Altman Z-score (Z < 1.81)","auc":0.6104820893747915,"pr":0.09366765234827616,"recall":0.5234899328859061},{"model":"Logistic regression (this app)","auc":0.6514788021445156,"pr":0.11390047838722205,"recall":0.5167785234899329}],"nTrain":62784,"nTest":15696,"nTestCompanies":1793,"testRate":0.0664500509683996};
+const $ = id => document.getElementById(id);
+const F = D.features, byKey = Object.fromEntries(F.map(f => [f.key, f]));
+const pct = v => (v * 100).toFixed(0) + "%";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+
+// Slider position (0-1000) <-> value, following training-set percentiles
+const posToVal = (q, p) => { const x = p / 10, i = Math.min(99, Math.floor(x)); return q[i] + (q[i + 1] - q[i]) * (x - i); };
+const valToPos = (q, v) => {
+  if (v <= q[0]) return 0; if (v >= q[100]) return 1000;
+  let lo = 0, hi = 100;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (q[m] <= v) lo = m; else hi = m; }
+  const span = q[hi] - q[lo];
+  return Math.round((lo + (span > 0 ? (v - q[lo]) / span : 0)) * 10);
+};
+const assets = lv => Math.expm1(lv);
+const money = m => m >= 1000 ? "$" + (m / 1000).toFixed(1) + "B" : "$" + (m >= 10 ? m.toFixed(0) : m.toFixed(1)) + "M";
+const show = (k, v) => k === "log_assets" ? money(assets(v)) : v.toFixed(2);
+const toBox = (k, v) => k === "log_assets" ? assets(v).toFixed(1) : v.toFixed(3);
+const fromBox = (k, x) => k === "log_assets" ? Math.log1p(Math.max(0, x)) : x;
+
+const state = { vals: {}, div: "D", th: 0.5 };
+
+// Build controls
+$("div").innerHTML = D.divisions.map(d => `<option value="${esc(d.code)}">${esc(d.name)}</option>`).join("");
+$("sliders").innerHTML = F.map(f => `
+  <div class="sl">
+    <div class="top"><label for="r_${f.key}">${esc(f.label)}</label>
+      <input type="number" id="n_${f.key}" step="any" aria-label="${esc(f.label)} exact value${f.key === "log_assets" ? " in USD millions" : ""}"></div>
+    <div class="hp">${esc(f.help)}</div>
+    <div class="rg"><input type="range" id="r_${f.key}" min="0" max="1000" step="1">
+      <span class="tk" style="--c:var(--ok);left:calc(11px + (100% - 22px) * ${valToPos(f.q, f.aliveMed) / 1000})"></span>
+      <span class="tk" style="--c:var(--up);left:calc(11px + (100% - 22px) * ${valToPos(f.q, f.failedMed) / 1000})"></span></div>
+  </div>`).join("");
+$("ex").innerHTML = `<option value="-1">Choose an example…</option>` +
+  D.examples.map((e, i) => `<option value="${i}">${esc(e.label)}</option>`).join("");
+
+function setVal(k, v, from) {
+  const f = byKey[k];
+  v = Math.min(f.q[100], Math.max(f.q[0], v));   // same caps as training
+  state.vals[k] = v;
+  if (from !== "range") $("r_" + k).value = valToPos(f.q, v);
+  if (from !== "box") $("n_" + k).value = toBox(k, v);
+}
+for (const f of F) {
+  $("r_" + f.key).addEventListener("input", e => { setVal(f.key, posToVal(f.q, +e.target.value), "range"); $("ex").value = "-1"; $("exDesc").textContent = ""; update(); });
+  $("n_" + f.key).addEventListener("change", e => { const x = parseFloat(e.target.value); if (isFinite(x)) { setVal(f.key, fromBox(f.key, x), "box"); setVal(f.key, state.vals[f.key]); update(); } });
+}
+$("div").addEventListener("change", e => { state.div = e.target.value; update(); });
+$("th").addEventListener("input", e => { state.th = +e.target.value; update(); });
+
+function loadDefault() {
+  for (const f of F) setVal(f.key, f.q[50]);
+  state.div = "D"; $("div").value = "D"; $("ex").value = "-1"; $("exDesc").textContent = "Starting point: the median company on every ratio, in manufacturing.";
+  update();
+}
+$("reset").addEventListener("click", loadDefault);
+$("ex").addEventListener("change", e => {
+  const ex = D.examples[+e.target.value]; if (!ex) return;
+  for (const f of F) setVal(f.key, ex.vals[f.key]);
+  state.div = ex.div; $("div").value = ex.div; $("exDesc").textContent = ex.desc; update();
+});
+
+const pctile = p => { const q = D.scoreQ; let i = 0; while (i < q.length && q[i] <= p) i++; return Math.min(99, Math.round(i / (q.length - 1) * 100)); };
+
+function update() {
+  // Live scoring: same arithmetic as sklearn's scaled logistic regression
+  const parts = F.map(f => ({ key: f.key, label: f.label, c: f.coef * (state.vals[f.key] - f.mean) / f.scale }));
+  const dv = D.divisions.find(d => d.code === state.div);
+  parts.push({ key: "division", label: "Industry: " + dv.name, c: dv.eff });
+  const logit = D.base + parts.reduce((s, p) => s + p.c, 0);
+  const p = 1 / (1 + Math.exp(-logit));
+  const flag = p >= state.th;
+
+  $("score").textContent = pct(p); $("miniScore").textContent = pct(p);
+  for (const el of [$("chip"), $("miniChip")]) { el.textContent = flag ? "Flag for review" : "Below flag line"; el.className = "chip " + (flag ? "hi" : "lo"); }
+  $("dot").style.left = (p * 100) + "%";
+  $("thMark").style.left = (state.th * 100) + "%";
+  $("thLabel").textContent = "flag line " + state.th.toFixed(2);
+  $("pctl").textContent = `Higher than ${pctile(p)}% of company-years in the test set.`;
+  const v = state.vals, z = 1.2 * v.wc_to_assets + 1.4 * v.re_to_assets + 3.3 * v.ebit_to_assets + 0.6 * v.mv_to_liabilities + 1.0 * v.sales_to_assets;
+  $("altman").textContent = `Altman Z-score for comparison: ${z.toFixed(2)} (${z < 1.81 ? "distress zone" : z < 2.99 ? "grey zone" : "safe zone"}).`;
+  $("divNote").textContent = `${(dv.rate * 100).toFixed(1)}% of companies in this division eventually failed.`;
+
+  // Explanation bars
+  parts.sort((a, b) => Math.abs(b.c) - Math.abs(a.c));
+  const mx = Math.max(0.5, ...parts.map(q => Math.abs(q.c)));
+  $("bars").innerHTML = parts.map(q => {
+    const w = Math.abs(q.c) / mx * 50, up = q.c > 0;
+    return `<div class="br"><span class="nm" title="${esc(q.label)}">${esc(q.label)}</span>
+      <span class="tr"><span style="${up ? "left:50%" : "left:" + (50 - w) + "%"};width:${w}%;background:var(${up ? "--up" : "--ok"})"></span></span>
+      <span class="v">×${Math.exp(q.c).toFixed(2)}</span></div>`;
+  }).join("");
+
+  // Text summary
+  const desc = q => q.key === "division" ? `being in ${dv.name}` :
+    `${byKey[q.key].label.toLowerCase()} of ${show(q.key, v[q.key])} (survivors' median ${show(q.key, byKey[q.key].aliveMed)})`;
+  const ups = parts.filter(q => q.c > 0.05).slice(0, 3), dns = parts.filter(q => q.c < -0.05).slice(0, 2);
+  const list = a => a.map(desc).join(a.length > 2 ? "; " : " and ");
+  $("summary").textContent = `The model ${flag ? "flags this company for review" : "does not flag this company"}: its score of ${pct(p)} is ${flag ? "at or above" : "below"} the ${state.th.toFixed(2)} flag line. ` +
+    (ups.length ? `Pushing risk up: ${list(ups)}. ` : "No ratio pushes risk up noticeably. ") +
+    (dns.length ? `Holding risk down: ${list(dns)}.` : "Nothing is holding risk down noticeably.");
+
+  // Threshold trade-off on the test set
+  const t = D.thresholds.reduce((b, r) => Math.abs(r.t - state.th) < Math.abs(b.t - state.th) ? r : b);
+  $("thOut").textContent = state.th.toFixed(2);
+  $("mRecall").textContent = pct(t.recall); $("mPrec").textContent = pct(t.precision); $("mFlag").textContent = pct(t.flagged);
+}
+
+$("mt").innerHTML = D.metrics.map(m => `<tr class="${m.model.includes("this app") ? "me" : ""}"><td>${esc(m.model)}</td><td class="n">${m.auc.toFixed(3)}</td><td class="n">${m.pr.toFixed(3)}</td><td class="n">${pct(m.recall)}</td></tr>`).join("");
+$("mtNote").textContent = `Measured on ${D.nTest.toLocaleString()} company-years from ${D.nTestCompanies.toLocaleString()} companies held out of training; ${(D.testRate * 100).toFixed(1)}% of them belong to companies that failed. Recall uses Z < 1.81 for Altman and the 0.50 line for the model.`;
+$("nTr").textContent = D.nTrain.toLocaleString();
+
+loadDefault();
+const ex0 = D.examples.findIndex(e => e.label.startsWith("Failed company, final"));
+if (ex0 >= 0) { $("ex").value = String(ex0); $("ex").dispatchEvent(new Event("change")); }
+}
+</script>
+</body>
+</html>
