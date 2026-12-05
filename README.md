@@ -1,5 +1,7 @@
 # Corporate Bankruptcy Risk Analysis
 
+**[Launch Interactive Risk Screening Application](https://jwinkel6.github.io/corporate-bankruptcy-analysis/)**
+
 ## Project Overview
 
 This project examines whether financial statement data can help identify U.S. public companies experiencing financial distress.
